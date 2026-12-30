@@ -7,6 +7,20 @@ allprojects {
 }
 
 rootProject.buildDir = '../build'
+
+// home_widget 0.9.0 asks for "1.+" / "2.+" versions, so a new pre-release of
+// Glance can break the build without any change in this repository.
+subprojects {
+    configurations.all {
+        resolutionStrategy {
+            force 'androidx.glance:glance-appwidget:1.1.1'
+            force 'androidx.work:work-runtime:2.9.0'
+            force 'androidx.work:work-runtime-ktx:2.9.0'
+            force 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+        }
+    }
+}
+
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
 }
