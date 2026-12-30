@@ -96,6 +96,16 @@ void main() {
       expect(gateway.planned, isEmpty);
     });
 
+    test('plans the reminder when the event of today is empty', () async {
+      final gateway = FakeNotificationGateway();
+
+      await _service(gateway).refreshHabitReminders([
+        _habit(events: {DateTime(2027, 1, 4): []}),
+      ]);
+
+      expect(gateway.planned.keys, [1]);
+    });
+
     test('moves the reminder to tomorrow after completing today', () async {
       final gateway = FakeNotificationGateway(planned: const [_planned]);
 

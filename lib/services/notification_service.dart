@@ -118,7 +118,10 @@ class NotificationService {
 
   bool _isCompletedToday(HabitData data) {
     return data.events.entries.any(
-      (entry) => _isToday(entry.key) && entry.value[0] == DayType.check,
+      (entry) =>
+          _isToday(entry.key) &&
+          entry.value.isNotEmpty &&
+          entry.value[0] == DayType.check,
     );
   }
 
