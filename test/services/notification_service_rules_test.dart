@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:habo/constants.dart';
 import 'package:habo/habits/habit.dart';
 import 'package:habo/model/habit_data.dart';
+import 'package:habo/services/device_time_zone_provider.dart';
 import 'package:habo/services/notification_gateway.dart';
 import 'package:habo/services/notification_service.dart';
 
@@ -49,7 +50,13 @@ const _planned = ScheduledReminder(
 );
 
 NotificationService _service(FakeNotificationGateway gateway) =>
-    NotificationService(gateway: gateway, clock: () => _now);
+    NotificationService(
+      gateway: gateway,
+      timeZoneProvider: DeviceTimeZoneProvider(
+        reader: () async => gateway.zone,
+      ),
+      clock: () => _now,
+    );
 
 void main() {
   group('NotificationService rules', () {
