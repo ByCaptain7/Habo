@@ -57,6 +57,19 @@ ScheduledReminder _reminder({int id = 1, DateTime? date}) => ScheduledReminder(
   date: date,
 );
 
+/// Fails for one habit, like a platform error while planning would.
+class _FailingGateway extends FakeNotificationGateway {
+  _FailingGateway({required this.failingId, super.planned});
+
+  final int failingId;
+
+  @override
+  Future<void> schedule(ScheduledReminder reminder) async {
+    if (reminder.id == failingId) throw PlatformException(code: 'failed');
+    await super.schedule(reminder);
+  }
+}
+
 NotificationService _service(
   FakeNotificationGateway gateway, {
   required TimeZoneReader zone,
@@ -181,6 +194,22 @@ void main() {
       ).refreshHabitReminders([_habit()]);
 
       expect(gateway.planned[1]!.timeZone, _istanbul);
+    });
+
+    test('a failing reminder does not stop the remaining ones', () async {
+      final gateway = _FailingGateway(
+        failingId: 2,
+        planned: [_reminder(id: 1), _reminder(id: 2), _reminder(id: 3)],
+      );
+
+      await _service(
+        gateway,
+        zone: () async => _newYork,
+      ).refreshHabitReminders([_habit(id: 1), _habit(id: 2), _habit(id: 3)]);
+
+      expect(gateway.planned[1]!.timeZone, _newYork);
+      expect(gateway.planned[2]!.timeZone, _istanbul);
+      expect(gateway.planned[3]!.timeZone, _newYork);
     });
   });
 }

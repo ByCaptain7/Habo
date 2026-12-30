@@ -58,14 +58,19 @@ class NotificationService {
         continue;
       }
 
-      await _schedule(
-        data.id!,
-        data.notTime,
-        'Habo',
-        data.title,
-        // A completed habit must not remind again today
-        date: isCompletedToday ? _tomorrow() : null,
-      );
+      try {
+        await _schedule(
+          data.id!,
+          data.notTime,
+          'Habo',
+          data.title,
+          // A completed habit must not remind again today
+          date: isCompletedToday ? _tomorrow() : null,
+        );
+      } catch (e) {
+        // One failing reminder must not stop the remaining ones
+        debugPrint('Could not plan the reminder of habit ${data.id}: $e');
+      }
     }
   }
 
