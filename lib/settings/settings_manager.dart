@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:habo/constants.dart';
 import 'package:habo/model/settings_data.dart';
-import 'package:habo/notifications.dart';
+import 'package:habo/generated/l10n.dart';
+import 'package:habo/services/app_reminder_service.dart';
 import 'package:habo/themes.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 import 'package:audio_session/audio_session.dart';
@@ -13,6 +14,10 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SettingsManager extends ChangeNotifier {
+  SettingsManager({AppReminderService? appReminder})
+    : _appReminder = appReminder ?? AppReminderService();
+
+  final AppReminderService _appReminder;
   final Future<SharedPreferences> _prefs = SharedPreferences.getInstance();
   SettingsData _settingsData = SettingsData();
   bool _isInitialized = false;
@@ -75,9 +80,11 @@ class SettingsManager extends ChangeNotifier {
     super.dispose();
   }
 
+  String _reminderText() => S.current.doNotForgetToCheckYourHabits;
+
   void resetAppNotification() {
     if (_settingsData.showDailyNot) {
-      resetAppNotificationIfMissing(_settingsData.dailyNotTime);
+      _appReminder.refresh(_settingsData.dailyNotTime, body: _reminderText);
     }
   }
 
@@ -244,7 +251,7 @@ class SettingsManager extends ChangeNotifier {
 
   set setDailyNot(TimeOfDay notTime) {
     _settingsData.dailyNotTime = notTime;
-    setAppNotification(notTime);
+    _appReminder.schedule(notTime, body: _reminderText);
     saveData();
     notifyListeners();
   }
@@ -252,9 +259,9 @@ class SettingsManager extends ChangeNotifier {
   set setShowDailyNot(bool value) {
     _settingsData.showDailyNot = value;
     if (value) {
-      setAppNotification(_settingsData.dailyNotTime);
+      _appReminder.schedule(_settingsData.dailyNotTime, body: _reminderText);
     } else {
-      disableAppNotification();
+      _appReminder.cancel();
     }
     saveData();
     notifyListeners();
