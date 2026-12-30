@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:habo/habits/habit.dart';
 import 'package:habo/constants.dart';
 import 'package:habo/model/habit_data.dart';
+import 'package:habo/services/device_time_zone_provider.dart';
 import 'package:habo/services/notification_gateway.dart';
 
 /// Service responsible for managing habit notifications
@@ -11,16 +12,20 @@ import 'package:habo/services/notification_gateway.dart';
 class NotificationService {
   NotificationService({
     NotificationGateway gateway = const AwesomeNotificationGateway(),
+    DeviceTimeZoneProvider? timeZoneProvider,
     DateTime Function() clock = DateTime.now,
   }) : _gateway = gateway,
+       _timeZoneProvider = timeZoneProvider ?? DeviceTimeZoneProvider(),
        _clock = clock;
 
   final NotificationGateway _gateway;
+  final DeviceTimeZoneProvider _timeZoneProvider;
   final DateTime Function() _clock;
 
   /// Resets notifications for all provided habits
   ///
-  /// Checks existing notifications and habit completion status
+  /// Plans reminders that are missing and plans the existing ones again when
+  /// the device moved to another time zone. All other reminders stay untouched
   /// to avoid duplicate notifications.
   void resetNotifications(List<Habit> habits) {
     _runInBackground(refreshHabitReminders(habits));
@@ -30,17 +35,42 @@ class NotificationService {
   Future<void> refreshHabitReminders(List<Habit> habits) async {
     if (!_gateway.isSupported) return;
 
-    final scheduled = await _gateway.listScheduled();
-    final existingIds = scheduled.map((reminder) => reminder.id).toSet();
+    final deviceZone = await _timeZoneProvider.currentTimeZone();
+    final planned = {
+      for (final reminder in await _gateway.listScheduled())
+        reminder.id: reminder,
+    };
 
     for (final habit in habits) {
       final data = habit.habitData;
-      if (!data.notification) continue;
+      if (!data.notification || data.archived) continue;
 
-      // Only schedule notification if not completed today
-      if (_isCompletedToday(data) || existingIds.contains(data.id)) continue;
+      final existing = planned[data.id];
+      final isCompletedToday = _isCompletedToday(data);
 
-      await _scheduleDaily(data.id!, data.notTime, 'Habo', data.title);
+      if (existing == null) {
+        // Completed habits get their reminder back on the next day
+        if (isCompletedToday) continue;
+      } else if (!hasTimeZoneChanged(
+        scheduled: existing.timeZone,
+        current: deviceZone,
+      )) {
+        continue;
+      }
+
+      try {
+        await _schedule(
+          data.id!,
+          data.notTime,
+          'Habo',
+          data.title,
+          // A completed habit must not remind again today
+          date: isCompletedToday ? _tomorrow() : null,
+        );
+      } catch (e) {
+        // One failing reminder must not stop the remaining ones
+        debugPrint('Could not plan the reminder of habit ${data.id}: $e');
+      }
     }
   }
 
@@ -53,7 +83,7 @@ class NotificationService {
 
   /// Sets a notification for a specific habit
   void setHabitNotification(int id, TimeOfDay time, String title, String desc) {
-    _runInBackground(_scheduleDaily(id, time, title, desc));
+    _runInBackground(_schedule(id, time, title, desc));
   }
 
   /// Disables notification for a specific habit
@@ -78,12 +108,14 @@ class NotificationService {
     }
   }
 
-  Future<void> _scheduleDaily(
+  /// Plans a reminder, only on [date] or every day without it.
+  Future<void> _schedule(
     int id,
     TimeOfDay time,
     String title,
-    String desc,
-  ) async {
+    String desc, {
+    DateTime? date,
+  }) async {
     if (!_gateway.isSupported) return;
 
     await _gateway.schedule(
@@ -94,7 +126,8 @@ class NotificationService {
         body: desc,
         hour: time.hour,
         minute: time.minute,
-        timeZone: await _gateway.libraryTimeZone(),
+        timeZone: await _currentTimeZone(),
+        date: date,
       ),
     );
   }
@@ -106,14 +139,17 @@ class NotificationService {
     for (final reminder in await _gateway.listScheduled()) {
       if (reminder.id == id) {
         await _gateway.schedule(
-          reminder.replanned(
-            timeZone: await _gateway.libraryTimeZone(),
-            date: date,
-          ),
+          reminder.replanned(timeZone: await _currentTimeZone(), date: date),
         );
         return;
       }
     }
+  }
+
+  /// The device zone, or the one known to the library when it cannot be read.
+  Future<String> _currentTimeZone() async {
+    return await _timeZoneProvider.currentTimeZone() ??
+        await _gateway.libraryTimeZone();
   }
 
   bool _isCompletedToday(HabitData data) {
