@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:habo/habits/habits_manager.dart';
 import 'package:habo/notifications.dart';
+import 'package:habo/services/reminder_refresher.dart';
 import 'package:habo/services/service_locator.dart';
 import 'package:habo/model/habo_model.dart';
 import 'package:habo/widgets/biometric_auth_wrapper.dart';
@@ -109,6 +110,12 @@ class _HaboState extends State<Habo> with WidgetsBindingObserver {
   final _settingsManager = SettingsManager();
   late HabitsManager _habitManager;
   late AppRouter _appRouter;
+  late final _reminderRefresher = ReminderRefresher(
+    onRefresh: () {
+      _settingsManager.resetAppNotification();
+      _habitManager.resetHabitsNotifications();
+    },
+  );
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _scaffoldKey = GlobalKey<ScaffoldMessengerState>();
   bool _isInitialized = false;
@@ -137,6 +144,7 @@ class _HaboState extends State<Habo> with WidgetsBindingObserver {
       _startDayChangeTimer();
       if (_isInitialized) {
         _habitManager.checkDayChange();
+        _reminderRefresher.onResumed();
       }
     } else if (state == AppLifecycleState.paused) {
       _stopDayChangeTimer();
